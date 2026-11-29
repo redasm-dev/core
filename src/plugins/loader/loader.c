@@ -22,11 +22,7 @@ RDLoader* rd_i_loader_create(const RDLoaderPlugin* plugin) {
 void rd_i_loader_destroy(const RDLoaderPlugin* plugin, RDLoader* ldr) {
     if(!plugin) return;
 
-    if(plugin->destroy) {
-        plugin->destroy(ldr);
-        return;
-    }
-
+    if(plugin->destroy) plugin->destroy(ldr);
     if(!plugin->create && plugin->instance_size) rd_free(ldr);
 }
 

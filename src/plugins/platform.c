@@ -14,11 +14,7 @@ RDPlatform* rd_i_platform_create(const RDPlatformPlugin* plugin) {
 void rd_i_platform_destroy(const RDPlatformPlugin* plugin, RDPlatform* p) {
     if(!plugin) return;
 
-    if(plugin->destroy) {
-        plugin->destroy(p);
-        return;
-    }
-
+    if(plugin->destroy) plugin->destroy(p);
     if(!plugin->create && plugin->instance_size) rd_free(p);
 }
 
@@ -29,6 +25,12 @@ bool rd_register_platform(const RDPlatformPlugin* p) {
     if(!p->setup) {
         RD_LOG_FAIL("platform '%s' requires a setup", p->id);
         return false;
+    }
+
+    if(p->create && p->instance_size) {
+        RD_LOG_WARN(
+            "platform '%s': 'instance_size' is ignored because 'create' is set",
+            p->id);
     }
 
     if(rd_platform_find(p->id)) {

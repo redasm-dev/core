@@ -15,11 +15,7 @@ RDContainer* rd_i_container_create(const RDContainerPlugin* plugin) {
 void rd_i_container_destroy(const RDContainerPlugin* plugin, RDContainer* ldr) {
     if(!plugin) return;
 
-    if(plugin->destroy) {
-        plugin->destroy(ldr);
-        return;
-    }
-
+    if(plugin->destroy) plugin->destroy(ldr);
     if(!plugin->create && plugin->instance_size) rd_free(ldr);
 }
 

@@ -26,11 +26,7 @@ RDProcessor* rd_i_processor_create(const RDProcessorPlugin* plugin) {
 void rd_i_processor_destroy(const RDProcessorPlugin* plugin, RDProcessor* p) {
     if(!plugin) return;
 
-    if(plugin->destroy) {
-        plugin->destroy(p);
-        return;
-    }
-
+    if(plugin->destroy) plugin->destroy(p);
     if(!plugin->create && plugin->instance_size) rd_free(p);
 }
 
