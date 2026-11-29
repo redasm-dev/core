@@ -48,11 +48,12 @@ typedef struct RDQueryReg {
 typedef struct RDProcessorPlugin {
     RD_PLUGIN_HEADER
 
+    usize instance_size;
+
     const char* name;
     const char* operand_sep;
     unsigned int code_ptr_size;
     unsigned int ptr_size;
-    usize instance_size;
 
     RDProcessor* (*create)(const struct RDProcessorPlugin*);
     void (*destroy)(RDProcessor*);
