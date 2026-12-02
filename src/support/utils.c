@@ -114,6 +114,14 @@ char* rd_strdup(const char* s) {
     return memcpy(d, s, n);
 }
 
+usize rd_strnlen(const char* s, usize n) {
+    if(!s) return 0;
+
+    // strnlen is POSIX, not ISO C (not even C23)
+    const char* nul = memchr(s, '\0', n);
+    return nul ? (usize)(nul - s) : n;
+}
+
 char* rd_stristr(const char* haystack, const char* needle) {
     if(!haystack || !needle) return NULL;
     if(!(*needle)) return (char*)haystack;

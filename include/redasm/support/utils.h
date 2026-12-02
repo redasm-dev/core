@@ -8,6 +8,7 @@ RD_API const char* rd_format(RD_MSVC_CHECK const char* fmt, ...) RD_PRINTF_CHECK
 RD_API const char* rd_format_to(RDScratchBuffer* buf, RD_MSVC_CHECK const char* fmt, ...) RD_PRINTF_CHECK(2, 3);
 RD_API u64 rd_align_up(u64 val, u64 align);
 RD_API char* rd_strdup(const char* s);
+RD_API usize rd_strnlen(const char* s, usize n);
 RD_API char* rd_stristr(const char* haystack, const char* needle);
 RD_API int rd_stricmp(const char* a, const char* b);
 RD_API int rd_strnicmp(const char* a, const char* b, int n);
