@@ -101,6 +101,14 @@ RDReader* rd_reader_open_data(const void* data, usize n) {
     return buf ? rd_i_reader_create_owned((RDBuffer*)buf) : NULL;
 }
 
+RDReader* rd_reader_open_scratch(const RDScratchBuffer* sb) {
+    if(!sb || rd_scratch_is_empty(sb)) return NULL;
+
+    RDByteBuffer* b = rd_i_buffer_create_from_data(rd_scratch_data(sb),
+                                                   rd_scratch_length(sb));
+    return b ? rd_i_reader_create_owned((RDBuffer*)b) : NULL;
+}
+
 void rd_reader_save(RDReader* self) {
     vect_push(&self->stack, rd_reader_tell(self));
 }

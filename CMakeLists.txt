@@ -50,6 +50,7 @@ target_sources(${PROJECT_NAME}
         src/io/flags.c
         src/io/flagsbuffer.c
         src/io/reader.c
+        src/io/zip.c
         src/kb/kb.c
         src/kb/schema.c
         src/plugins/builtin/loaders.c

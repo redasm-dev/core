@@ -12,6 +12,7 @@
 #include <redasm/io/buffer.h>
 #include <redasm/io/flags.h>
 #include <redasm/io/reader.h>
+#include <redasm/io/zip.h>
 #include <redasm/kb.h>
 #include <redasm/mapping.h>
 #include <redasm/net/net.h>
