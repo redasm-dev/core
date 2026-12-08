@@ -1,10 +1,13 @@
 #include "support/containers.h"
 #include "support/utils.h"
+#include <assert.h>
 #include <inttypes.h>
 #include <miniz.h>
 #include <redasm/allocator.h>
+#include <redasm/common.h>
 #include <redasm/io/zip.h>
 #include <redasm/support/logging.h>
+#include <string.h>
 
 #define RD_ZIP_MAX_UNCOMPRESSED (1ull << 30) // 1 GB
 #define RD_ZIP_BUFFER_SIZE 4096
@@ -164,7 +167,23 @@ static bool _rd_zip_read_section(RDReader* r, RDZipSection* v) {
     return false;
 }
 
+static bool _rd_zip_is_zip64_eocd(const RDZipEOCD* v) {
+    return v->num_cd_entries == 0xFFFF || v->cd_size == 0xFFFFFFFF ||
+           v->cd_off == 0xFFFFFFFF;
+}
+
+static bool _rd_zip_is_zip64_glcd(const RDZipGLCD* v) {
+    return v->compressed_size == 0xFFFFFFFF ||
+           v->uncompressed_size == 0xFFFFFFFF ||
+           v->local_header_off == 0xFFFFFFFF;
+}
+
 static bool _rd_zip_validate_eocd(const RDZipEOCD* v, u64 pos, u64 len) {
+    if(_rd_zip_is_zip64_eocd(v)) {
+        RD_LOG_FAIL("ZIP64 archives are not supported");
+        return false;
+    }
+
     // comment must fit inside the file (trailing junk after it is tolerated)
     if(pos + RD_ZIP_EOCD_SIZE + v->comment_len > len) return false;
 
@@ -177,12 +196,6 @@ static bool _rd_zip_validate_eocd(const RDZipEOCD* v, u64 pos, u64 len) {
 
     // every central directory record is at least 46 bytes
     if((u64)v->num_cd_entries * 46 > v->cd_size) return false;
-
-    if(v->num_cd_entries == 0xFFFF || v->cd_size == 0xFFFFFFFF ||
-       v->cd_off == 0xFFFFFFFF) {
-        RD_LOG_FAIL("ZIP64 archives are not supported");
-        return false;
-    }
 
     return true;
 }
@@ -226,51 +239,60 @@ static void _rd_zip_append_block(const RDReaderBlock* b) {
     rd_scratch_append((RDScratchBuffer*)b->userdata, b->data, b->length);
 }
 
-static bool _rd_zip_locate(RDZip* self, const RDZipEntry* e, RDZipGLCD* glcd,
-                           u64* data_off) {
-    if(!self || !e || !glcd || !data_off) return false;
+static bool _rd_zip_read_cdfh(RDZip* self, RDZipEntry e, RDZipGLCD* glcd) {
+    assert(glcd);
+
+    u64 cd_start = self->eocd.cd_off;
+    u64 cd_end = cd_start + self->eocd.cd_size;
+    if(e.handle < cd_start || e.handle >= cd_end) return false;
 
     RDReader* r = self->reader;
     rd_reader_save(r);
+    rd_reader_seek(r, e.handle);
 
-    // 1. re-read the central directory record: never trust 'e' beyond 'handle'
-    RDZipSection sect_cd;
-    rd_reader_seek(r, e->handle);
-    if(!_rd_zip_read_section(r, &sect_cd) ||
-       sect_cd.signature != RD_ZIP_SECTION_GLCD)
-        goto fail;
+    RDZipSection sect;
+    bool ok = _rd_zip_read_section(r, &sect) &&
+              sect.signature == RD_ZIP_SECTION_GLCD &&
+              rd_reader_tell(r) <= cd_end; // name/extra/comment stay inside
 
-    if(sect_cd.glcd.compressed_size == 0xFFFFFFFF ||
-       sect_cd.glcd.uncompressed_size == 0xFFFFFFFF ||
-       sect_cd.glcd.local_header_off == 0xFFFFFFFF) {
-        RD_LOG_FAIL("ZIP64 entries are not supported");
-        goto fail;
-    }
+    if(ok) *glcd = sect.glcd;
 
-    // 2. local header: only its own name/extra lengths are used from it
-    RDZipSection sect_lh;
-    rd_reader_seek(r, sect_cd.glcd.local_header_off);
-    if(!_rd_zip_read_section(r, &sect_lh) ||
-       sect_lh.signature != RD_ZIP_SECTION_LOFH)
-        goto fail;
-
-    *data_off =
-        rd_reader_tell(r) + sect_lh.lofh.filename_len + sect_lh.lofh.extra_len;
-
-    // 3. bounds: the data must lie inside the file
-    if(*data_off + sect_cd.glcd.compressed_size > rd_reader_get_length(r)) {
-        RD_LOG_FAIL("entry data exceeds the archive");
-        goto fail;
-    }
-
-    *glcd = sect_cd.glcd;
-    rd_reader_restore(r);
-    return true;
-
-fail:
     rd_reader_clear_error(r);
     rd_reader_restore(r);
-    return false;
+    return ok;
+}
+
+static bool _rd_zip_locate(RDZip* self, RDZipEntry e, RDZipGLCD* glcd,
+                           u64* data_off) {
+    if(!self || !glcd || !data_off) return false;
+    if(!_rd_zip_read_cdfh(self, e, glcd)) return false; // step 1, shared
+
+    if(_rd_zip_is_zip64_glcd(glcd)) {
+        RD_LOG_FAIL("ZIP64 entries are not supported");
+        return false;
+    }
+
+    RDReader* r = self->reader;
+    rd_reader_save(r);
+    rd_reader_seek(r, glcd->local_header_off);
+
+    RDZipSection lh;
+    bool ok =
+        _rd_zip_read_section(r, &lh) && lh.signature == RD_ZIP_SECTION_LOFH;
+
+    if(ok) {
+        *data_off =
+            rd_reader_tell(r) + lh.lofh.filename_len + lh.lofh.extra_len;
+
+        if(*data_off + glcd->compressed_size > rd_reader_get_length(r)) {
+            RD_LOG_FAIL("entry data exceeds the archive");
+            ok = false;
+        }
+    }
+
+    rd_reader_clear_error(r);
+    rd_reader_restore(r);
+    return ok;
 }
 
 static bool _rd_zip_copy(RDZip* self, u64 off, u64 size, RDScratchBuffer* buf) {
@@ -335,6 +357,36 @@ static bool _rd_zip_inflate(RDZip* self, u64 off, const RDZipGLCD* glcd,
     return ok;
 }
 
+static bool _rd_zip_stored(RDZip* self, u64 off, const RDZipGLCD* glcd,
+                           RDScratchBuffer* buf) {
+    return glcd->compressed_size == glcd->uncompressed_size &&
+           _rd_zip_copy(self, off, glcd->compressed_size, buf);
+}
+
+typedef bool (*RDZipDecoder)(RDZip* self, u64 off, const RDZipGLCD* glcd,
+                             RDScratchBuffer* buf);
+
+static const struct {
+    u16 method;
+    RDZipDecoder decode;
+} RD_ZIP_DECODERS[] = {
+    {RD_ZIP_METHOD_STORED, _rd_zip_stored},
+    {RD_ZIP_METHOD_DEFLATE, _rd_zip_inflate},
+};
+
+static RDZipDecoder _rd_zip_get_decoder(u16 method) {
+    for(usize i = 0; i < rd_count_of(RD_ZIP_DECODERS); i++) {
+        if(RD_ZIP_DECODERS[i].method == method)
+            return RD_ZIP_DECODERS[i].decode;
+    }
+
+    return NULL;
+}
+
+static bool _rd_zip_method_supported(u16 method) {
+    return _rd_zip_get_decoder(method) != NULL;
+}
+
 RDZip* rd_zip_open(RDReader* r) {
     if(!r) return NULL;
 
@@ -354,6 +406,10 @@ void rd_zip_close(RDZip* self) {
     rd_free(self);
 }
 
+usize rd_zip_get_count(const RDZip* self) {
+    return self ? self->eocd.num_cd_entries : 0;
+}
+
 RDZipIterator rd_zip_begin(const RDZip* self) {
     if(!self) return (RDZipIterator){0};
 
@@ -366,53 +422,16 @@ RDZipIterator rd_zip_begin(const RDZip* self) {
 bool rd_zip_next(RDZip* self, RDZipIterator* it, RDZipEntry* e) {
     if(!self || !it || it->index >= self->eocd.num_cd_entries) return false;
 
-    u64 cd_end = (u64)self->eocd.cd_off + self->eocd.cd_size;
-    if(it->next_offset < self->eocd.cd_off || it->next_offset >= cd_end)
-        return false;
+    RDZipEntry cur = {.handle = it->next_offset};
+    RDZipGLCD glcd;
+    if(!_rd_zip_read_cdfh(self, cur, &glcd)) return false;
 
-    u64 cur = it->next_offset;
-    rd_reader_save(self->reader);
-    rd_reader_seek(self->reader, cur);
-
-    RDZipSection sect;
-    if(!_rd_zip_read_section(self->reader, &sect)) goto fail;
-    if(sect.signature != RD_ZIP_SECTION_GLCD) goto fail;
-
-    u64 next = rd_reader_tell(self->reader); // end of this entry
-    if(next > cd_end) goto fail;             // record spills out of the CD
-
-    if(e) {
-        str_clear(&self->filename_buf);
-        vect_resize(&self->filename_buf, sect.glcd.filename_len);
-        rd_reader_seek(self->reader, sect.glcd.filename_off);
-
-        if(!rd_reader_read_exact(self->reader, self->filename_buf.data,
-                                 sect.glcd.filename_len))
-            goto fail;
-
-        str_push(&self->filename_buf, '\0');
-
-        const char* name = self->filename_buf.data;
-        u16 n = sect.glcd.filename_len;
-
-        e->name = name;
-        e->is_dir = n && (name[n - 1] == '/' || name[n - 1] == '\\');
-        e->uncompressed_size = sect.glcd.uncompressed_size;
-        e->compressed_size = sect.glcd.compressed_size;
-        e->method = sect.glcd.compression_method;
-        e->handle = cur;
-    }
-
-    it->next_offset = next;
+    // the comment is the last variable-length field of the record
+    it->next_offset = glcd.comment_off + glcd.comment_len;
     it->index++;
 
-    rd_reader_restore(self->reader);
+    if(e) *e = cur;
     return true;
-
-fail:
-    rd_reader_clear_error(self->reader);
-    rd_reader_restore(self->reader);
-    return false;
 }
 
 bool rd_zip_find(RDZip* self, const char* name, RDZipEntry* e) {
@@ -422,7 +441,8 @@ bool rd_zip_find(RDZip* self, const char* name, RDZipEntry* e) {
     RDZipEntry entry;
 
     while(rd_zip_next(self, &it, &entry)) {
-        if(strcmp(entry.name, name) != 0) continue;
+        const char* n = rd_zip_get_name(self, entry);
+        if(!n || strcmp(n, name) != 0) continue;
 
         if(e) *e = entry;
         return true;
@@ -431,7 +451,7 @@ bool rd_zip_find(RDZip* self, const char* name, RDZipEntry* e) {
     return false;
 }
 
-bool rd_zip_dump(RDZip* self, const RDZipEntry* e, RDScratchBuffer* buf) {
+bool rd_zip_dump(RDZip* self, RDZipEntry e, RDScratchBuffer* buf) {
     if(!buf) return false;
 
     rd_scratch_clear(buf);
@@ -442,13 +462,21 @@ bool rd_zip_dump(RDZip* self, const RDZipEntry* e, RDScratchBuffer* buf) {
            _rd_zip_copy(self, off, glcd.compressed_size, buf);
 }
 
-bool rd_zip_extract(RDZip* self, const RDZipEntry* e, RDScratchBuffer* buf) {
+bool rd_zip_extract(RDZip* self, RDZipEntry e, RDScratchBuffer* buf) {
     if(!buf) return false;
     rd_scratch_clear(buf);
 
     RDZipGLCD glcd;
     u64 off;
     if(!_rd_zip_locate(self, e, &glcd, &off)) return false;
+
+    RDZipDecoder decode = _rd_zip_get_decoder(glcd.compression_method);
+
+    if(!decode) {
+        RD_LOG_FAIL("unsupported compression method %u (use rd_zip_dump)",
+                    (unsigned)glcd.compression_method);
+        return false;
+    }
 
     if(glcd.uncompressed_size > RD_ZIP_MAX_UNCOMPRESSED) {
         RD_LOG_FAIL("entry declares %" PRIu32
@@ -457,25 +485,7 @@ bool rd_zip_extract(RDZip* self, const RDZipEntry* e, RDScratchBuffer* buf) {
         return false;
     }
 
-    bool ok = false;
-
-    switch(glcd.compression_method) {
-        case RD_ZIP_METHOD_STORED:
-            ok = glcd.compressed_size == glcd.uncompressed_size &&
-                 _rd_zip_copy(self, off, glcd.compressed_size, buf);
-            break;
-
-        case RD_ZIP_METHOD_DEFLATE:
-            ok = _rd_zip_inflate(self, off, &glcd, buf);
-            break;
-
-        default:
-            RD_LOG_FAIL("unsupported compression method %u (use rd_zip_dump)",
-                        (unsigned)glcd.compression_method);
-            return false;
-    }
-
-    if(!ok) goto fail;
+    if(!decode(self, off, &glcd, buf)) goto fail;
 
     // trust nothing the header claimed until the output proves it
     if(rd_scratch_length(buf) != glcd.uncompressed_size) {
@@ -496,4 +506,75 @@ bool rd_zip_extract(RDZip* self, const RDZipEntry* e, RDScratchBuffer* buf) {
 fail:
     rd_scratch_clear(buf);
     return false;
+}
+
+bool rd_zip_stat(RDZip* self, RDZipEntry e, RDZipStat* st) {
+    if(!self) return false;
+
+    RDZipGLCD glcd;
+    if(!_rd_zip_read_cdfh(self, e, &glcd)) return false;
+
+    if(_rd_zip_is_zip64_glcd(&glcd)) {
+        RD_LOG_FAIL("ZIP64 entries are not supported");
+        return false;
+    }
+
+    bool is_dir = false;
+
+    if(glcd.filename_len) { // only the last byte of the name is needed
+        RDReader* r = self->reader;
+        rd_reader_save(r);
+        rd_reader_seek(r, glcd.filename_off + glcd.filename_len - 1);
+
+        u8 last = 0;
+        bool ok = rd_reader_read_byte(r, &last);
+
+        rd_reader_clear_error(r);
+        rd_reader_restore(r);
+        if(!ok) return false;
+
+        is_dir = last == '/' || last == '\\';
+    }
+
+    if(st) {
+        *st = (RDZipStat){
+            .is_dir = is_dir,
+            .is_supported = _rd_zip_method_supported(glcd.compression_method),
+            .method = glcd.compression_method,
+            .compressed_size = glcd.compressed_size,
+            .uncompressed_size = glcd.uncompressed_size,
+        };
+    }
+
+    return true;
+}
+
+const char* rd_zip_get_name(RDZip* self, RDZipEntry e) {
+    if(!self) return NULL;
+
+    RDZipGLCD glcd;
+    if(!_rd_zip_read_cdfh(self, e, &glcd)) return NULL;
+
+    RDReader* r = self->reader;
+    rd_reader_save(r);
+    rd_reader_seek(r, glcd.filename_off);
+
+    str_clear(&self->filename_buf);
+    vect_resize(&self->filename_buf, glcd.filename_len);
+
+    bool ok =
+        rd_reader_read_exact(r, self->filename_buf.data, glcd.filename_len);
+
+    rd_reader_clear_error(r);
+    rd_reader_restore(r);
+    if(!ok) return NULL;
+
+    // an embedded NUL would make the name look shorter than it is
+    if(memchr(self->filename_buf.data, '\0', glcd.filename_len)) {
+        RD_LOG_WARN("entry name contains a NUL byte");
+        return NULL;
+    }
+
+    str_push(&self->filename_buf, '\0');
+    return self->filename_buf.data;
 }
