@@ -143,12 +143,17 @@ char* rd_stristr(const char* haystack, const char* needle) {
 }
 
 int rd_stricmp(const char* a, const char* b) {
+    if(a == b) return 0; // both NULL, or the same pointer
+    if(!a) return -1;
+    if(!b) return 1;
+
     while(*a && *b) {
         int d = tolower((unsigned char)*a) - tolower((unsigned char)*b);
         if(d) return d;
         a++;
         b++;
     }
+
     return tolower((unsigned char)*a) - tolower((unsigned char)*b);
 }
 
