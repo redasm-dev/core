@@ -19,7 +19,7 @@ typedef struct RDReader {
         usize capacity;
     } stack;
 
-    void (*seek)(RDReader* self, u64 pos);
+    bool (*seek)(RDReader* self, u64 pos);
     u64 (*tell)(const RDReader* self);
 } RDReader;
 

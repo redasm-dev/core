@@ -20,7 +20,7 @@ RD_API RDReader* rd_reader_open_scratch(const RDScratchBuffer* sb);
 RD_API bool rd_reader_close(RDReader* self);
 RD_API void rd_reader_save(RDReader* self);
 RD_API u64 rd_reader_restore(RDReader* self);
-RD_API void rd_reader_seek(RDReader* self, u64 pos);
+RD_API bool rd_reader_seek(RDReader* self, u64 pos);
 RD_API void rd_reader_skip(RDReader* self, usize n);
 RD_API u64 rd_reader_tell(const RDReader* self);
 RD_API u64 rd_reader_get_length(const RDReader* self);

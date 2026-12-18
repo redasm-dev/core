@@ -10,14 +10,15 @@ typedef struct RDFlagsReader {
     const RDContext* context;
 } RDFlagsReader;
 
-static void _rd_reader_seek(RDReader* self, u64 pos) {
+static bool _rd_reader_seek(RDReader* self, u64 pos) {
     if(pos > self->buffer->length) pos = self->buffer->length;
     self->position = pos;
+    return true;
 }
 
 static u64 _rd_reader_get_pos(const RDReader* self) { return self->position; }
 
-static void _rd_flagsreader_seek(RDReader* self, u64 pos) {
+static bool _rd_flagsreader_seek(RDReader* self, u64 pos) {
     RDFlagsReader* fr = (RDFlagsReader*)self;
     self->segment = rd_i_db_find_segment(fr->context, (RDAddress)pos);
 
@@ -25,11 +26,13 @@ static void _rd_flagsreader_seek(RDReader* self, u64 pos) {
         fr->base.position = rd_i_address2index(self->segment, (RDAddress)pos);
         fr->base.buffer = (RDBuffer*)self->segment->flags;
         fr->base.error = false;
+        return true;
     }
-    else {
-        fr->base.buffer = NULL;
-        fr->base.error = true;
-    }
+
+    fr->base.buffer = NULL;
+    fr->base.error = true;
+
+    return false;
 }
 
 static u64 _rd_flagsreader_get_pos(const RDReader* self) {
@@ -119,7 +122,7 @@ u64 rd_reader_restore(RDReader* self) {
     return rd_reader_tell(self);
 }
 
-void rd_reader_seek(RDReader* self, u64 pos) { self->seek(self, pos); }
+bool rd_reader_seek(RDReader* self, u64 pos) { return self->seek(self, pos); }
 
 void rd_reader_skip(RDReader* self, usize n) {
     rd_reader_seek(self, rd_reader_tell(self) + n);
