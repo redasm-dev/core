@@ -7,10 +7,6 @@
 #include <redasm/allocator.h>
 #include <redasm/support/logging.h>
 
-static bool _rd_part_loaders(const RDTestResult** tr) {
-    return !((*tr)->loaderplugin->flags & RD_PF_LAST);
-}
-
 RDLoader* rd_i_loader_create(const RDLoaderPlugin* plugin) {
     if(!plugin) return NULL;
 
@@ -30,41 +26,6 @@ const char* rd_i_loader_get_platform(const RDLoaderPlugin* plugin,
                                      const RDLoader* ldr) {
     if(!plugin || !plugin->get_platform) return NULL;
     return plugin->get_platform(ldr);
-}
-
-RDTestResultSlice rd_i_test(RDByteBuffer* inputbuf, const char* filepath) {
-    if(!inputbuf) return (RDTestResultSlice){0};
-
-    assert(filepath);
-    vect_destroy(&rd_i_state.tests);
-
-    if(rd_i_buffer_is_empty((RDBuffer*)inputbuf)) return (RDTestResultSlice){0};
-
-    RDPlugin** it;
-    vect_each(it, &rd_i_state.loaders) {
-        const RDLoaderPlugin* loaderplugin = (*it)->loader;
-        RD_LOG_DEBUG("testing '%s' ...", loaderplugin->id);
-
-        RDLoaderParseResult pr = rd_i_parse(loaderplugin, inputbuf, filepath);
-        if(!pr.processorplugin) continue;
-
-        RDTestResult* tr = rd_i_testresult_create(
-            loaderplugin, pr.processorplugin, inputbuf, filepath);
-        tr->loader = pr.loader;
-
-        tr->loader_name = rd_strdup(loaderplugin->get_name(pr.loader));
-        if(!tr->loader_name) tr->loader_name = rd_strdup(loaderplugin->id);
-        assert(tr->loader_name);
-
-        if(loaderplugin->get_options)
-            loaderplugin->get_options(tr->loader, &tr->loader_options);
-
-        vect_push(&rd_i_state.tests, tr);
-    }
-
-    // Sort results by flags
-    vect_stable_part(&rd_i_state.tests, _rd_part_loaders);
-    return vect_to_slice(RDTestResultSlice, &rd_i_state.tests);
 }
 
 RDLoaderParseResult rd_i_parse(const RDLoaderPlugin* plugin,
@@ -95,20 +56,6 @@ RDLoaderParseResult rd_i_parse(const RDLoaderPlugin* plugin,
 
     rd_i_reader_destroy(req.input);
     return pr;
-}
-
-RDTestResultSlice rd_test_data(const char* data, usize n) {
-    if(!data || !n) return (RDTestResultSlice){0};
-
-    RDByteBuffer* input = rd_i_fromdata(data, n);
-    return rd_i_test(input, ":memory:");
-}
-
-RDTestResultSlice rd_test(const char* filepath) {
-    if(!filepath) return (RDTestResultSlice){0};
-
-    RDByteBuffer* input = rd_i_readfile(filepath);
-    return rd_i_test(input, filepath);
 }
 
 bool rd_register_loader(const RDLoaderPlugin* l) {

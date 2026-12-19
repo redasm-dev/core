@@ -20,6 +20,7 @@
 #include <redasm/plugins/command.h>
 #include <redasm/plugins/container.h>
 #include <redasm/plugins/loader/loader.h>
+#include <redasm/plugins/loader/testresult.h>
 #include <redasm/plugins/platform.h>
 #include <redasm/plugins/processor/alu.h>
 #include <redasm/plugins/processor/processor.h>
@@ -40,8 +41,6 @@
 #include <redasm/theme.h>
 #include <redasm/types/def.h>
 #include <redasm/types/type.h>
-
-typedef struct RDTestResult RDTestResult;
 
 typedef enum {
     RD_ACCEPT_OK = 0,
@@ -73,11 +72,6 @@ typedef struct RDInitParams {
     bool network_enabled;
 } RDInitParams;
 
-typedef struct RDTestResultSlice {
-    RDTestResult* const* data;
-    usize length;
-} RDTestResultSlice;
-
 typedef struct RDDecodedInstruction {
     RDInstruction instr;
     const char* instr_text;
@@ -97,13 +91,4 @@ RD_API const char* rd_dump_instruction(const RDInstruction* instr);
 RD_API const RDScratchBuffer* rd_encode_instruction_to(const char* s, RDAddress address, const RDProcessorPlugin* p, RDScratchBuffer* buf, const char** errmsg);
 RD_API const RDScratchBuffer* rd_encode_instruction(const char* s, RDAddress address, const RDProcessorPlugin* p, const char** errmsg);
 RD_API bool rd_decode_bytes(const char** bytes, usize* n, RDAddress* addr, const RDProcessorPlugin* p, RDDecodedInstruction* dec);
-
-RD_API const RDLoaderPlugin* rd_testresult_get_loader_plugin(const RDTestResult* self);
-RD_API const RDProcessorPlugin* rd_testresult_get_processor_plugin(const RDTestResult* self);
-RD_API const char* rd_testresult_get_loader_name(const RDTestResult* self);
-RD_API const char* rd_testresult_get_filepath(const RDTestResult* self);
-RD_API RDLoaderOptionSlice rd_testresult_get_options(const RDTestResult* self);
-RD_API RDLoaderOptionSlice rd_testresult_get_options_by_group(const RDTestResult* self, const char* group);
-RD_API RDStringSlice rd_testresult_get_option_groups(const RDTestResult* self);
-RD_API bool rd_testresult_set_option_bool(RDTestResult* self, const char* id, bool v);
 // clang-format on

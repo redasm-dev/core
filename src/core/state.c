@@ -3,6 +3,7 @@
 #include "plugins/builtin/loaders.h"
 #include "plugins/builtin/processors.h"
 #include "plugins/loader/loader.h"
+#include "plugins/loader/testresult.h"
 #include "plugins/module.h"
 #include "support/containers.h"
 #include <inttypes.h>
@@ -49,33 +50,6 @@ static RDModuleFull* _rd_module_find(const char* filepath) {
     }
 
     return NULL;
-}
-
-RDTestResult* rd_i_testresult_create(const RDLoaderPlugin* loaderplugin,
-                                     const RDProcessorPlugin* processorplugin,
-                                     RDByteBuffer* inputbuf,
-                                     const char* filepath) {
-    RDTestResult* self = rd_alloc(sizeof(*self));
-
-    *self = (RDTestResult){
-        .loaderplugin = loaderplugin,
-        .processorplugin = processorplugin,
-        .input_buffer = inputbuf,
-        .filepath = rd_strdup(filepath),
-    };
-
-    rd_i_loader_option_init(&self->loader_options);
-    return self;
-}
-
-void rd_i_testresult_destroy(RDTestResult* self) {
-    if(!self) return;
-
-    rd_i_loader_option_deinit(&self->loader_options);
-    rd_i_loader_destroy(self->loaderplugin, self->loader);
-    rd_free(self->loader_name);
-    rd_free(self->filepath);
-    rd_free(self);
 }
 
 void rd_i_state_init(const RDInitParams* params) {

@@ -1,6 +1,6 @@
 #include "option.h"
 #include "core/context.h"
-#include "plugins/loader/loader.h"
+#include "plugins/loader/testresult.h"
 #include <redasm/support/logging.h>
 
 static void _rd_register_current_group(RDLoaderOptionBuilder* self) {
