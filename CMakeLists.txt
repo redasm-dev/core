@@ -55,6 +55,8 @@ target_sources(${PROJECT_NAME}
         src/kb/schema.c
         src/plugins/builtin/loaders.c
         src/plugins/builtin/processors.c
+        src/plugins/container/container.c
+        src/plugins/container/model.c
         src/plugins/loader/loader.c
         src/plugins/loader/option.c
         src/plugins/loader/testresult.c
@@ -64,7 +66,6 @@ target_sources(${PROJECT_NAME}
         src/plugins/analyzer.c
         src/plugins/command.c
         src/plugins/common.c
-        src/plugins/container.c
         src/plugins/module.c
         src/plugins/platform.c
         src/project/save.c

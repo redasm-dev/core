@@ -189,8 +189,9 @@ static void _rd_chunks_build(RDContext* ctx, RDAddress entry,
             head = c;
             has_head = true;
         }
-        else
+        else {
             _rd_chunks_insert(chunks, &c);
+        }
     }
 
     if(has_head) {

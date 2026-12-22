@@ -2,8 +2,6 @@
 #include "kb/kb.h"
 #include "plugins/builtin/loaders.h"
 #include "plugins/builtin/processors.h"
-#include "plugins/loader/loader.h"
-#include "plugins/loader/testresult.h"
 #include "plugins/module.h"
 #include "support/containers.h"
 #include <inttypes.h>
