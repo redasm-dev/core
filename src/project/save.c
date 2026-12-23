@@ -11,6 +11,37 @@
 #include <miniz.h>
 #include <redasm/support/logging.h>
 
+static void _rd_toml_append_str(RDCharVect* v, const char* s) {
+    str_push(v, '"');
+
+    for(const unsigned char* p = (const unsigned char*)s; *p; p++) {
+        switch(*p) {
+            case '"': str_append(v, "\\\""); break;
+            case '\\': str_append(v, "\\\\"); break;
+            case '\b': str_append(v, "\\b"); break;
+            case '\t': str_append(v, "\\t"); break;
+            case '\n': str_append(v, "\\n"); break;
+            case '\f': str_append(v, "\\f"); break;
+            case '\r': str_append(v, "\\r"); break;
+
+            default: {
+                if(*p < 0x20 || *p == 0x7F) {
+                    char esc[7];
+                    snprintf(esc, sizeof(esc), "\\u%04X", *p);
+                    str_append(v, esc);
+                }
+                else {
+                    str_push(v, (char)*p);
+                }
+
+                break;
+            }
+        }
+    }
+
+    str_push(v, '"');
+}
+
 static const char* _rd_project_write_manifest(const RDContext* ctx,
                                               RDCharVect* v) {
     RDCharVect buf = {0};
@@ -19,7 +50,10 @@ static const char* _rd_project_write_manifest(const RDContext* ctx,
     str_append(v, "[format]\n");
     str_append(v, rd_i_format(&buf, "api_version = 0x%X\n", RD_API_VERSION));
     str_append(v, "flags_compression = \"deflate\"\n");
-    str_append(v, rd_i_format(&buf, "file_name = \"%s\"\n", ctx->file_name));
+
+    str_append(v, "file_name = ");
+    _rd_toml_append_str(v, ctx->file_name);
+    str_push(v, '\n');
 
     str_append(v, "\n[analysis]\n");
     str_append(v, rd_i_format(&buf, "min_string = %d\n", ctx->min_string));

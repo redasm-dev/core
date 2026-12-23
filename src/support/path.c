@@ -28,6 +28,32 @@ static bool _rd_path_is_sep(char c) {
 #endif
 }
 
+#define RD_SAFE_FILENAME_MAX 255
+#define RD_SAFE_FILENAME_FALLBACK "input"
+
+static bool _rd_path_is_unsafe_char(unsigned char c) {
+    return c < 0x20 || c == 0x7F || strchr("<>:\"/\\|?*", c);
+}
+
+static bool _rd_path_is_reserved(const char* s, usize n) {
+    // Windows device names, with or without an extension ("CON", "con.txt")
+    static const char* const RESERVED[] = {
+        "CON",  "PRN",  "AUX",  "NUL",  "COM1", "COM2", "COM3", "COM4",
+        "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3",
+        "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", NULL,
+    };
+
+    const char* dot = memchr(s, '.', n);
+    usize stemlen = dot ? (usize)(dot - s) : n;
+
+    for(const char* const* r = RESERVED; *r; r++) {
+        if(strlen(*r) == stemlen && !rd_strnicmp(s, *r, (int)stemlen))
+            return true;
+    }
+
+    return false;
+}
+
 static const char* _rd_path_get_tmppath(void) {
 #if defined(_WIN32)
     static char tmp[MAX_PATH];
@@ -225,8 +251,9 @@ const char* rd_path_dirname(const char* filepath) {
         usize len = (usize)(lsep - filepath);
         str_append_n(&rd_i_state.path_dirname_buf, filepath, len);
     }
-    else
+    else {
         str_push(&rd_i_state.path_dirname_buf, '.');
+    }
 
     return rd_i_state.path_dirname_buf.data;
 }
@@ -319,4 +346,49 @@ const char* rd_path_resolve(const char* path) {
     str_append(&rd_i_state.path_resolve_buf, p);
     rd_free(p);
     return rd_i_state.path_resolve_buf.data;
+}
+
+const char* rd_i_path_safe_filename(const char* name, RDCharVect* out) {
+    str_clear(out);
+    if(!name) name = "";
+
+    // 1. basename: archives may use either separator, whatever the host
+    const char* base = name;
+    for(const char* p = name; *p; p++) {
+        if(*p == '/' || *p == '\\') base = p + 1;
+    }
+
+    // 2. copy, replacing what no filesystem accepts
+    for(const char* p = base; *p; p++)
+        str_push(out, _rd_path_is_unsafe_char((unsigned char)*p) ? '_' : *p);
+
+    // 3. Windows drops trailing dots and spaces: "a." and "a" would collide
+    while(out->length && (out->data[out->length - 1] == '.' ||
+                          out->data[out->length - 1] == ' '))
+        out->length--;
+
+    // 4. nothing left ("", "/", "..", "...")
+    if(!out->length) str_append(out, RD_SAFE_FILENAME_FALLBACK);
+
+    // 5. device names
+    if(_rd_path_is_reserved(out->data, out->length)) str_insert(out, 0, '_');
+
+    // 6. length: keep the extension (loaders detect by it), cut the stem
+    if(out->length > RD_SAFE_FILENAME_MAX) {
+        const char* dot = strrchr(out->data, '.');
+        usize extlen = (dot && dot != out->data) ? strlen(dot) : 0;
+        if(extlen > 32) extlen = 0; // not a real extension
+
+        usize keep = RD_SAFE_FILENAME_MAX - extlen;
+
+        // don't split a UTF-8 sequence
+        while(keep && ((unsigned char)out->data[keep] & 0xC0) == 0x80)
+            keep--;
+
+        if(extlen) memmove(out->data + keep, dot, extlen);
+        out->length = keep + extlen;
+    }
+
+    out->data[out->length] = '\0';
+    return out->data;
 }

@@ -121,6 +121,26 @@ void _str_append(char** data, size_t* cap, size_t* len, const char* cstr,
     *len = newlen;
 }
 
+void _str_insert(char** data, size_t* cap, size_t* len, size_t idx, char c) {
+    assert(idx <= *len && "_str_insert: index out of bounds");
+
+    if(*len + 2 > *cap) {
+        size_t newcap = *cap ? *cap * 2 : RD_VECTOR_CAPACITY;
+        *data = realloc(*data, newcap);
+        *cap = newcap;
+    }
+
+    if(!*len) { // nothing to shift: same as push
+        _str_push(data, cap, len, c);
+        return;
+    }
+
+    // shift the tail and the terminator one byte right
+    memmove(*data + idx + 1, *data + idx, *len - idx + 1);
+    (*data)[idx] = c;
+    (*len)++;
+}
+
 void _str_push(char** data, size_t* cap, size_t* len, char c) {
     if(*len + 2 > *cap) {
         size_t newcap = *cap ? *cap * 2 : RD_VECTOR_CAPACITY;

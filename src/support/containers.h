@@ -188,6 +188,9 @@ typedef bool (*VectPredicate)(const void*);
 
 #define str_append(self, cstr) str_append_n(self, cstr, strlen(cstr))
 
+#define str_insert(self, idx, c)                                               \
+    _str_insert(&(self)->data, &(self)->capacity, &(self)->length, (idx), (c))
+
 #define str_push(self, c)                                                      \
     _str_push(&(self)->data, &(self)->capacity, &(self)->length, (c))
 
@@ -355,6 +358,7 @@ void _queue_reserve(void** data, size_t* currcap, size_t newcap,
                     size_t elem_size);
 void _str_append(char** data, size_t* cap, size_t* len, const char* cstr,
                  size_t slen);
+void _str_insert(char** data, size_t* cap, size_t* len, size_t idx, char c);
 void _str_push(char** data, size_t* cap, size_t* len, char c);
 void _vect_ins(void** data, size_t* capacity, size_t length, size_t idx,
                size_t elem_size);

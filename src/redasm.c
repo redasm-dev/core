@@ -12,25 +12,30 @@ static char* _rd_derive_path(const RDTestResult* tr,
     if(!strcmp(tr->filepath, ":memory:")) return rd_strdup(tr->filepath);
 
     const char* dir;
-    const char* owned_dir = NULL;
+    const char* derived_dir = NULL;
 
     if(params->working_dir) {
         dir = params->working_dir;
     }
     else {
-        owned_dir = rd_path_dirname(tr->filepath);
-        if(!owned_dir) return NULL;
-        dir = owned_dir;
+        derived_dir = rd_path_dirname(tr->filepath);
+        if(!derived_dir) return NULL;
+        dir = derived_dir;
     }
 
-    const char* stem = rd_path_stem(tr->filepath);
-    if(!stem) return NULL;
-
     RDCharVect buf = {0};
+    const char* filename = rd_i_path_safe_filename(tr->filepath, &buf);
+    const char* stem = rd_path_stem(filename);
+
+    if(!stem) {
+        vect_destroy(&buf);
+        return NULL;
+    }
+
     char* result =
         rd_strdup(rd_i_format(&buf, "%s%c%s.%s", dir, RD_PATH_SEP, stem, ext));
-    vect_destroy(&buf);
 
+    vect_destroy(&buf);
     return result;
 }
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "support/utils.h"
 #include <redasm/support/path.h>
 
 #ifdef _WIN32
@@ -17,3 +18,4 @@ typedef struct RDPathVect {
 bool rd_i_path_is_writable(const char* path);
 char* rd_i_path_tmppath(const char* suffix);
 char* rd_i_path_unique_tmppath(const char* suffix);
+const char* rd_i_path_safe_filename(const char* name, RDCharVect* out);

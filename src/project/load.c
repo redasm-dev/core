@@ -33,6 +33,7 @@ typedef struct RDProjectManifest {
 
 typedef struct RDProjectPaths {
     char* working_dir;
+    char* file_name;
     char* db_path;
 } RDProjectPaths;
 
@@ -74,8 +75,9 @@ static void _rd_project_manifest_destroy(RDProjectManifest* m) {
 }
 
 static void _rd_project_paths_destroy(RDProjectPaths* p) {
-    rd_free(p->working_dir);
     rd_free(p->db_path);
+    rd_free(p->file_name);
+    rd_free(p->working_dir);
 }
 
 static bool _rd_project_resolve_paths(const char* filepath,
@@ -95,14 +97,18 @@ static bool _rd_project_resolve_paths(const char* filepath,
         out->working_dir = rd_strdup(workingdir);
     }
 
-    const char* stem = rd_path_stem(manifest->file_name);
+    RDCharVect buf = {0};
+    const char* filename = rd_i_path_safe_filename(manifest->file_name, &buf);
+    out->file_name = rd_strdup(filename);
+
+    // 'stem' is copied into the path state buffer, so 'buf' can be reused below
+    const char* stem = rd_path_stem(filename);
 
     if(!stem) {
         RD_LOG_FAIL("cannot get file stem for '%s'", manifest->file_name);
+        vect_destroy(&buf);
         return false;
     }
-
-    RDCharVect buf = {0};
 
     out->db_path = rd_strdup(
         rd_i_format(&buf, "%s%c%s.db", out->working_dir, RD_PATH_SEP, stem));
@@ -264,7 +270,7 @@ static RDContext* _rd_project_create_context(mz_zip_archive* zip,
                                              const RDProjectPaths* paths) {
     RDContext* ctx =
         rd_i_context_create(manifest->loaderplugin, input, paths->working_dir,
-                            manifest->file_name, paths->db_path);
+                            paths->file_name, paths->db_path);
 
     if(!ctx) return NULL;
 
