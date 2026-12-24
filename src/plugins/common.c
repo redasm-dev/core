@@ -6,14 +6,24 @@ static bool _rd_validate_plugin_id(const char* id) {
     assert(id);
     assert(*id);
 
+    char prev = '.'; // leading '.' is rejected
+
     for(const char* p = id; *p; p++) {
         char c = *p;
-        bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                  (c >= '0' && c <= '9') || c == '_';
-        if(!ok) return false;
+
+        if(c == '.') {
+            if(prev == '.') return false; // leading or consecutive dots
+        }
+        else {
+            bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                      (c >= '0' && c <= '9') || c == '_';
+            if(!ok) return false;
+        }
+
+        prev = c;
     }
 
-    return true;
+    return prev != '.'; // no trailing dot
 }
 
 bool rd_i_validate_plugin(const char* id, const char* kind) {
